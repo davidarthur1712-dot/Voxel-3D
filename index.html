@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>VOXEL RUSH 3D</title>
-  <meta name="claude:search" content="Jogo de corrida infinita em 3D feito de blocos voxel, parecido com Subway Surfers. Você entra com nome e senha, troca de pista, pula e desliza para desviar de trens e obstáculos, coleta moedas e power-ups, desbloqueia personagens detalhados e biomas e disputa o Top Global.">
+  <meta name="claude:search" content="Jogo de corrida infinita em 3D feito de blocos voxel, parecido com Subway Surfers. Você troca de pista, pula e desliza para desviar de trens e obstáculos, coleta moedas e power-ups, desbloqueia personagens detalhados e biomas e disputa o Top Global.">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -271,9 +271,6 @@
           <div class="voxel-chip px-3 py-1.5 text-xs font-bold text-slate-200">
             Personagem: <span id="menu-char" class="text-emerald-300">Ninja</span>
           </div>
-          <div class="voxel-chip px-3 py-1.5 text-xs font-bold text-slate-200">
-            👤 <span id="menu-user" class="text-cyan-300">-</span> <button id="btn-logout" type="button" class="ml-1 text-rose-300 underline">sair</button>
-          </div>
         </div>
       </div>
 
@@ -359,6 +356,11 @@
           </div>
         </div>
         <p id="go-info" class="text-xs text-slate-300">Recorde pelo cronômetro salvo e atualizado no Top Global.</p>
+        <div id="go-save-box" class="hidden space-y-2">
+          <p class="text-xs text-slate-300">Seu tempo sem pegar moeda vai para o Top Global. Digite seu nome:</p>
+          <input id="go-name" class="voxel-input" type="text" maxlength="16" autocomplete="nickname" placeholder="Seu nome">
+          <button id="btn-save-score" type="button" class="voxel-btn bg-amber-400 text-slate-950 font-black py-3 w-full text-sm">🏆 ENVIAR PARA O TOP GLOBAL</button>
+        </div>
         <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
           <button id="btn-retry" type="button" class="voxel-btn bg-emerald-500 text-slate-950 font-black py-3 flex-1">JOGAR NOVAMENTE</button>
           <button id="btn-go-menu" type="button" class="voxel-btn bg-slate-700 text-white font-bold py-3 flex-1">MENU</button>
@@ -379,25 +381,6 @@
       </div>
     </div>
 
-    <!-- =================================================================== -->
-    <!-- LOGIN: NOME + SENHA                                                 -->
-    <!-- =================================================================== -->
-    <div id="login-layer" class="absolute inset-0 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm overflow-y-auto" style="z-index:45">
-      <div class="voxel-panel max-w-sm w-full p-6 space-y-3.5">
-        <div class="text-center">
-          <div class="inline-flex items-center gap-2 px-3 py-1 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-black uppercase mb-2"><span>■</span> Universo Voxel</div>
-          <h1 class="font-voxel text-5xl text-white leading-none drop-shadow-[0_4px_0_#020617]">VOXEL RUSH 3D</h1>
-          <p class="text-xs text-slate-300 mt-2">Entre com seu nome e senha. Seus recordes vão para o Top Global.</p>
-        </div>
-        <input id="login-name" class="voxel-input" type="text" maxlength="16" autocomplete="username" autocapitalize="off" placeholder="Seu nome (3 a 16 letras ou números)">
-        <input id="login-pass" class="voxel-input" type="password" maxlength="40" autocomplete="current-password" placeholder="Sua senha (mínimo 4)">
-        <p id="login-status" class="text-xs font-bold text-amber-300 min-h-[1rem] text-center"></p>
-        <button id="btn-login" type="button" class="voxel-btn bg-emerald-500 text-slate-950 font-black py-3 w-full text-base">▶ ENTRAR</button>
-        <button id="btn-register" type="button" class="voxel-btn bg-cyan-400 text-slate-950 font-black py-3 w-full text-sm">CRIAR CONTA</button>
-        <p id="login-mode" class="text-[11px] text-slate-400 text-center"></p>
-      </div>
-    </div>
-
     <!-- Mensagem flutuante -->
     <div id="toast-box" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 voxel-chip px-4 py-2 text-xs sm:text-sm font-bold text-white border-emerald-400/60"></div>
   </div>
@@ -407,7 +390,7 @@
     // 1. CATÁLOGO VOXEL: 10 PERSONAGENS, 6 BIOMAS, 6 POWER-UPS & PATENTES
     // =======================================================================
     const SAVE_BASE = 'voxel_rush_3d_complete_v1';
-    let SAVE_KEY = SAVE_BASE + ':guest';
+    let SAVE_KEY = SAVE_BASE;
     const LANE_XS = [-2.7, 0, 2.7];
     const SEG_LEN = 26;
     const SEG_COUNT = 16;
@@ -633,7 +616,6 @@
       try {
         saveData._ts = Date.now();
         localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
-        cloudPushSoon();
       } catch (e) {
         // Ignora erro de armazenamento
       }
@@ -1974,31 +1956,7 @@
         saveData.missions.coins += finalCoins;
         saveData.missions.meters += finalMeters;
 
-        const rankLabel = rankFromXp(saveData.xp).name;
-        const idx = saveData.globalTop.findIndex(item => item && item.id === 'player');
-        const entry = {
-          id: 'player',
-          name: (currentUser && currentUser.name) || 'Jogador',
-          timerSec: finalTimer,
-          meters: finalMeters,
-          coins: finalCoins,
-          rank: rankLabel,
-          updatedAt: Date.now()
-        };
-
-        if (idx >= 0) {
-          const prev = saveData.globalTop[idx];
-          saveData.globalTop[idx] = {
-            ...entry,
-            timerSec: Math.max(Number(prev.timerSec || 0), entry.timerSec),
-            meters: Math.max(Number(prev.meters || 0), entry.meters),
-            coins: Math.max(Number(prev.coins || 0), entry.coins)
-          };
-        } else {
-          saveData.globalTop.push(entry);
-        }
-        saveData.globalTop.sort((a, b) => (Number(b.timerSec || 0) - Number(a.timerSec || 0)) || (Number(b.meters || 0) - Number(a.meters || 0)));
-        submitToTop(entry);
+        
 
         evaluateAchievements();
         writeSave();
@@ -2009,11 +1967,12 @@
       document.getElementById('go-extra').textContent = `${finalMeters}m • ${finalCoins}`;
       document.getElementById('go-info').textContent = runKind === 'training'
         ? 'Treino encerrado (sem alterar recordes ou moedas).'
-        : 'Recorde baseado no cronômetro salvo e atualizado no Top Global.';
+        : 'Coloque seu nome para entrar no Top Global com o tempo que você ficou sem pegar moeda.';
 
       refreshMenu();
       setOverlay('gameover');
       playTone(150, 0.25, 'sawtooth', 0.07);
+      setupScoreForm(runKind, finalTimer, finalMeters, finalCoins);
     }
 
     function applyPowerup(id) {
@@ -2468,4 +2427,57 @@
         for (const b of BIOMES) {
           const unlocked = saveData.unlockedBiomes.includes(b.id);
           const selected = saveData.selectedBiome === b.id;
-          const card = document.createEle
+          const card = document.createElement('div');
+          card.className = `voxel-panel p-3.5 flex flex-col justify-between gap-2.5 ${selected ? 'border-emerald-400' : ''}`;
+          card.innerHTML = `
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-white">${b.name}</span>
+                <span class="text-[11px] text-slate-300">${b.unlockMeters}m</span>
+              </div>
+              <p class="text-xs text-slate-300 mt-1">${b.desc}</p>
+            </div>
+            <button type="button" class="voxel-btn ${selected ? 'bg-emerald-600 text-white' : unlocked ? 'bg-cyan-400 text-slate-950' : 'bg-amber-400 text-slate-950'} font-black text-xs py-2 w-full">
+              ${selected ? 'BIOMA ATIVO' : unlocked ? 'ATIVAR BIOMA' : `DESBLOQUEAR (${b.price} 🪙)`}
+            </button>
+          `;
+          card.querySelector('button').addEventListener('click', () => {
+            if (unlocked) {
+              saveData.selectedBiome = b.id;
+              applyBiome(b.id);
+              initWorld();
+              writeSave();
+              refreshMenu();
+              openShopModal();
+            } else if (saveData.coins >= b.price) {
+              saveData.coins -= b.price;
+              saveData.unlockedBiomes.push(b.id);
+              saveData.selectedBiome = b.id;
+              applyBiome(b.id);
+              initWorld();
+              evaluateAchievements();
+              writeSave();
+              refreshMenu();
+              openShopModal();
+            } else {
+              toast('Moedas insuficientes');
+            }
+          });
+          bGrid.appendChild(card);
+        }
+        body.appendChild(bGrid);
+      });
+    }
+
+    function openTopModalRender() {
+      openModal('TOP GLOBAL', (body) => {
+        const list = Array.isArray(window.__topList) ? window.__topList : (Array.isArray(saveData.globalTop) ? saveData.globalTop : []);
+        if (list.length === 0) {
+          body.innerHTML = `
+            <div class="voxel-panel p-6 text-center space-y-3 border-cyan-400/30">
+              <div class="font-voxel text-3xl text-cyan-300">TOP GLOBAL VAZIO</div>
+              <p class="text-sm text-slate-300">Nenhuma partida registrada ainda. Conclua uma corrida para entrar no Top Global.</p>
+              <div class="grid grid-cols-3 gap-2.5 max-w-sm mx-auto pt-1">
+                <div class="voxel-chip p-3">
+                  <div class="text-[10px] uppercase text-slate-400 font-bold">Recorde</div>
+                  <div class="font-voxel text
