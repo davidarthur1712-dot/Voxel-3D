@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>VOXEL RUSH 3D</title>
-  <meta name="claude:search" content="Jogo de corrida infinita em 3D feito de blocos voxel, parecido com Subway Surfers. Você troca de pista, pula e desliza para desviar de trens e obstáculos, coleta moedas e power-ups, desbloqueia personagens e biomas e compete no ranking.">
+  <meta name="claude:search" content="Jogo de corrida infinita em 3D feito de blocos voxel, parecido com Subway Surfers. Você entra com nome e senha, troca de pista, pula e desliza para desviar de trens e obstáculos, coleta moedas e power-ups, desbloqueia personagens detalhados e biomas e disputa o Top Global.">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -150,6 +150,22 @@
       background: rgba(100, 116, 139, 0.75);
       border-radius: 999px;
     }
+      .voxel-input {
+      width: 100%;
+      background: rgba(2, 6, 23, 0.8);
+      border: 3px solid rgba(148, 163, 184, 0.4);
+      border-radius: 11px;
+      padding: 0.7rem 0.85rem;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      outline: none;
+      -webkit-user-select: text;
+      user-select: text;
+      touch-action: manipulation;
+    }
+    .voxel-input:focus { border-color: #34d399; }
+    .voxel-input::placeholder { color: #64748b; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -254,6 +270,9 @@
           </div>
           <div class="voxel-chip px-3 py-1.5 text-xs font-bold text-slate-200">
             Personagem: <span id="menu-char" class="text-emerald-300">Ninja</span>
+          </div>
+          <div class="voxel-chip px-3 py-1.5 text-xs font-bold text-slate-200">
+            👤 <span id="menu-user" class="text-cyan-300">-</span> <button id="btn-logout" type="button" class="ml-1 text-rose-300 underline">sair</button>
           </div>
         </div>
       </div>
@@ -360,6 +379,25 @@
       </div>
     </div>
 
+    <!-- =================================================================== -->
+    <!-- LOGIN: NOME + SENHA                                                 -->
+    <!-- =================================================================== -->
+    <div id="login-layer" class="absolute inset-0 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm overflow-y-auto" style="z-index:45">
+      <div class="voxel-panel max-w-sm w-full p-6 space-y-3.5">
+        <div class="text-center">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-black uppercase mb-2"><span>■</span> Universo Voxel</div>
+          <h1 class="font-voxel text-5xl text-white leading-none drop-shadow-[0_4px_0_#020617]">VOXEL RUSH 3D</h1>
+          <p class="text-xs text-slate-300 mt-2">Entre com seu nome e senha. Seus recordes vão para o Top Global.</p>
+        </div>
+        <input id="login-name" class="voxel-input" type="text" maxlength="16" autocomplete="username" autocapitalize="off" placeholder="Seu nome (3 a 16 letras ou números)">
+        <input id="login-pass" class="voxel-input" type="password" maxlength="40" autocomplete="current-password" placeholder="Sua senha (mínimo 4)">
+        <p id="login-status" class="text-xs font-bold text-amber-300 min-h-[1rem] text-center"></p>
+        <button id="btn-login" type="button" class="voxel-btn bg-emerald-500 text-slate-950 font-black py-3 w-full text-base">▶ ENTRAR</button>
+        <button id="btn-register" type="button" class="voxel-btn bg-cyan-400 text-slate-950 font-black py-3 w-full text-sm">CRIAR CONTA</button>
+        <p id="login-mode" class="text-[11px] text-slate-400 text-center"></p>
+      </div>
+    </div>
+
     <!-- Mensagem flutuante -->
     <div id="toast-box" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 voxel-chip px-4 py-2 text-xs sm:text-sm font-bold text-white border-emerald-400/60"></div>
   </div>
@@ -368,7 +406,8 @@
     // =======================================================================
     // 1. CATÁLOGO VOXEL: 10 PERSONAGENS, 6 BIOMAS, 6 POWER-UPS & PATENTES
     // =======================================================================
-    const SAVE_KEY = 'voxel_rush_3d_complete_v1';
+    const SAVE_BASE = 'voxel_rush_3d_complete_v1';
+    let SAVE_KEY = SAVE_BASE + ':guest';
     const LANE_XS = [-2.7, 0, 2.7];
     const SEG_LEN = 26;
     const SEG_COUNT = 16;
@@ -592,7 +631,9 @@
 
     function writeSave() {
       try {
+        saveData._ts = Date.now();
         localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+        cloudPushSoon();
       } catch (e) {
         // Ignora erro de armazenamento
       }
@@ -709,14 +750,230 @@
       });
       const mesh = new THREE.Mesh(geo, mat);
       if (saveData.settings.quality === 'high') {
-        mesh.castShadow = true;
+        mesh.castShadow = (w * h * d) > 0.6;
         mesh.receiveShadow = true;
       }
       return mesh;
     }
 
     // Personagem voxel limpo: apenas cabeça, tronco, braços e pernas cúbicos
+    const LOOKS = {
+      ninja: { skin: 0xd9a77a, hair: 0x1a1a1a, shirt: 0x1e293b, pants: 0x111827, shoes: 0x0b0b0b, acc: 'headband' },
+      robo: { skin: 0xa8b4c4, hair: null, shirt: 0x64748b, pants: 0x475569, shoes: 0x1e293b, acc: 'robot', metal: true, glow: 0x22d3ee },
+      pirata: { skin: 0xc98f5a, hair: 0x2b1a0e, shirt: 0x7f1d1d, pants: 0x1e293b, shoes: 0x3b2314, acc: 'pirate' },
+      astronauta: { skin: 0xf1c27d, hair: 0x4a3220, shirt: 0xf8fafc, pants: 0xe2e8f0, shoes: 0x2563eb, acc: 'helmet', glove: 0xe2e8f0 },
+      mago: { skin: 0xf3d2b3, hair: 0xe5e7eb, shirt: 0x581c87, pants: 0x3b0764, shoes: 0x1f2937, acc: 'wizard' },
+      cavaleiro: { skin: 0xe0ac69, hair: 0x3b2a1a, shirt: 0x94a3b8, pants: 0x64748b, shoes: 0x334155, acc: 'knight', metalShirt: true, glove: 0x94a3b8 },
+      viking: { skin: 0xf1c27d, hair: 0xb45309, shirt: 0x78350f, pants: 0x44403c, shoes: 0x292524, acc: 'viking' },
+      cowboy: { skin: 0xd9a066, hair: 0x4a2c12, shirt: 0x92400e, pants: 0x1e3a8a, shoes: 0x3b2314, acc: 'cowboy' },
+      explorador: { skin: 0xe0ac69, hair: 0x5a3a1a, shirt: 0x15803d, pants: 0xa8895a, shoes: 0x4a3418, acc: 'explorer' },
+      alienigena: { skin: 0x4ade80, hair: null, shirt: 0x6d28d9, pants: 0x4c1d95, shoes: 0x1f2937, acc: 'alien', bigEyes: true }
+    };
+
+    function mk(geo, color, o) {
+      o = o || {};
+      const mat = new THREE.MeshStandardMaterial({
+        color: color,
+        roughness: o.rough !== undefined ? o.rough : 0.65,
+        metalness: o.metal !== undefined ? o.metal : 0.04,
+        emissive: o.emissive || 0x000000,
+        transparent: !!o.transparent,
+        opacity: o.opacity !== undefined ? o.opacity : 1
+      });
+      const m = new THREE.Mesh(geo, mat);
+      if (saveData.settings.quality === 'high') {
+        m.castShadow = true;
+        m.receiveShadow = !o.transparent;
+      }
+      return m;
+    }
+
+    // Personagem detalhado: cabeça com rosto, cabelo, tronco, braços, mãos, pernas, sapatos e acessórios
     function buildCharacter(charId) {
+      const def = CHARACTERS.find(c => c.id === charId) || CHARACTERS[0];
+      if (!scene || typeof THREE === 'undefined') return;
+      if (charGroup) scene.remove(charGroup);
+
+      const L = LOOKS[def.id] || LOOKS.ninja;
+      const trim = def.trim;
+      const metal = !!L.metal;
+      const skinO = { rough: metal ? 0.3 : 0.72, metal: metal ? 0.75 : 0.02 };
+      const shirtO = (L.metalShirt || metal) ? { rough: 0.35, metal: 0.6 } : { rough: 0.8 };
+      const S = THREE.SphereGeometry;
+      const C = THREE.CylinderGeometry;
+      const B = THREE.BoxGeometry;
+
+      charGroup = new THREE.Group();
+      const pivot = new THREE.Group();
+      charGroup.add(pivot);
+      const put = (m, x, y, z, parent) => { m.position.set(x, y, z); (parent || pivot).add(m); return m; };
+
+      // Tronco, cintura e quadril
+      const torso = put(mk(new C(0.46, 0.4, 1.1, 20), L.shirt, shirtO), 0, 1.4, 0);
+      torso.scale.z = 0.62;
+      const chest = put(mk(new S(0.46, 18, 12), L.shirt, shirtO), 0, 1.85, 0);
+      chest.scale.set(1, 0.45, 0.62);
+      const belt = put(mk(new C(0.42, 0.42, 0.14, 20), trim, { rough: 0.5, metal: 0.3 }), 0, 0.9, 0);
+      belt.scale.z = 0.64;
+      const hips = put(mk(new C(0.4, 0.42, 0.3, 20), L.pants), 0, 0.72, 0);
+      hips.scale.z = 0.64;
+
+      // Pescoço e cabeça
+      put(mk(new C(0.13, 0.15, 0.2, 12), L.skin, skinO), 0, 2.02, 0);
+      const head = put(mk(new S(0.4, 26, 20), L.skin, skinO), 0, 2.42, 0);
+      head.scale.set(0.92, L.acc === 'alien' ? 1.25 : 1.08, 0.98);
+
+      // Rosto (a frente fica para -Z, longe da câmera)
+      const eyeW = L.bigEyes ? 0x050505 : 0xffffff;
+      const eyeK = L.bigEyes ? 1.7 : 1;
+      for (const sx of [-1, 1]) {
+        const ew = put(mk(new S(0.075, 12, 10), eyeW, { rough: 0.3 }), sx * 0.16, 2.47, -0.35);
+        ew.scale.set(eyeK, eyeK * 1.1, 0.6);
+        if (!L.bigEyes) {
+          put(mk(new S(0.04, 10, 8), L.glow ? L.glow : 0x1b1b1b, { emissive: L.glow || 0x000000 }), sx * 0.16, 2.47, -0.405);
+          put(mk(new B(0.15, 0.03, 0.04), L.hair !== null && L.hair !== undefined ? L.hair : 0x333333), sx * 0.16, 2.575, -0.36);
+        }
+        const ear = put(mk(new S(0.07, 10, 8), L.skin, skinO), sx * 0.4, 2.42, 0);
+        ear.scale.set(0.5, 1, 0.8);
+      }
+      if (!L.bigEyes) {
+        const nose = put(mk(new S(0.06, 10, 8), L.skin, skinO), 0, 2.38, -0.4);
+        nose.scale.set(0.9, 1, 1.2);
+        put(mk(new B(0.14, 0.025, 0.03), 0x7f1d1d), 0, 2.25, -0.375);
+      }
+
+      // Cabelo
+      if (L.hair !== null && L.hair !== undefined) {
+        const hair = put(mk(new S(0.43, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), L.hair, { rough: 0.9 }), 0, 2.45, 0.02);
+        hair.scale.set(0.95, 1.08, 1.02);
+        const back = put(mk(new S(0.41, 20, 14), L.hair, { rough: 0.9 }), 0, 2.36, 0.12);
+        back.scale.set(0.9, 0.95, 0.7);
+      }
+
+      // Braços (ombro, manga, antebraço, mão)
+      const makeArm = (sx) => {
+        const p = new THREE.Group();
+        p.position.set(sx * 0.62, 1.85, 0);
+        pivot.add(p);
+        put(mk(new S(0.17, 14, 10), L.shirt, shirtO), 0, 0, 0, p);
+        put(mk(new C(0.14, 0.12, 0.5, 12), L.shirt, shirtO), 0, -0.27, 0, p);
+        put(mk(new C(0.105, 0.09, 0.42, 12), L.skin, skinO), 0, -0.72, 0, p);
+        put(mk(new S(0.11, 12, 10), L.glove || L.skin, skinO), 0, -0.98, 0, p);
+        return p;
+      };
+      const armLPivot = makeArm(-1);
+      const armRPivot = makeArm(1);
+
+      // Pernas (coxa, canela, sapato)
+      const makeLeg = (sx) => {
+        const p = new THREE.Group();
+        p.position.set(sx * 0.22, 0.9, 0);
+        pivot.add(p);
+        put(mk(new C(0.19, 0.16, 0.5, 14), L.pants), 0, -0.25, 0, p);
+        put(mk(new C(0.15, 0.13, 0.42, 14), L.pants), 0, -0.68, 0, p);
+        put(mk(new B(0.3, 0.16, 0.52), L.shoes, { rough: 0.5 }), 0, -0.84, -0.07, p);
+        return p;
+      };
+      const legLPivot = makeLeg(-1);
+      const legRPivot = makeLeg(1);
+
+      // Acessórios por personagem
+      switch (L.acc) {
+        case 'headband': {
+          const t = put(mk(new THREE.TorusGeometry(0.36, 0.045, 8, 28), trim), 0, 2.56, 0);
+          t.rotation.x = Math.PI / 2;
+          t.scale.set(0.98, 1.05, 1);
+          const a = put(mk(new B(0.1, 0.04, 0.4), trim), 0.1, 2.52, 0.5);
+          a.rotation.set(0.5, 0.3, 0);
+          const b = put(mk(new B(0.1, 0.04, 0.4), trim), -0.1, 2.46, 0.52);
+          b.rotation.set(0.7, -0.3, 0);
+          put(mk(new C(0.19, 0.22, 0.12, 14), trim), 0, 2.08, 0);
+          break;
+        }
+        case 'robot': {
+          put(mk(new C(0.02, 0.02, 0.3, 8), 0x94a3b8, { metal: 0.8 }), 0, 2.98, 0);
+          put(mk(new S(0.07, 12, 10), trim, { emissive: trim }), 0, 3.15, 0);
+          put(mk(new B(0.2, 0.2, 0.04), trim, { emissive: trim }), 0, 1.5, -0.29);
+          for (const sx of [-1, 1]) put(mk(new S(0.09, 10, 8), 0x475569, { metal: 0.8, rough: 0.3 }), sx * 0.42, 2.42, 0);
+          break;
+        }
+        case 'pirate': {
+          put(mk(new C(0.52, 0.5, 0.06, 28), 0x1f1f1f), 0, 2.72, 0);
+          put(mk(new C(0.34, 0.4, 0.28, 24), 0x1f1f1f), 0, 2.88, 0);
+          put(mk(new C(0.405, 0.405, 0.05, 24), trim, { metal: 0.5 }), 0, 2.76, 0);
+          put(mk(new B(0.15, 0.13, 0.03), 0x050505), 0.16, 2.47, -0.385);
+          put(mk(new B(0.8, 0.025, 0.03), 0x050505), 0, 2.56, -0.3).rotation.z = 0.12;
+          break;
+        }
+        case 'helmet': {
+          put(mk(new S(0.58, 24, 18), 0xbfe9ff, { transparent: true, opacity: 0.28, metal: 0.3, rough: 0.1 }), 0, 2.42, 0);
+          const col = put(mk(new THREE.TorusGeometry(0.3, 0.08, 10, 22), 0xf8fafc), 0, 2.06, 0);
+          col.rotation.x = Math.PI / 2;
+          put(mk(new B(0.7, 0.9, 0.3), 0xe2e8f0), 0, 1.5, 0.42);
+          put(mk(new B(0.18, 0.18, 0.04), trim, { emissive: trim }), 0.15, 1.65, -0.29);
+          break;
+        }
+        case 'wizard': {
+          put(mk(new THREE.ConeGeometry(0.4, 0.95, 20), L.shirt), 0, 3.2, 0);
+          put(mk(new C(0.62, 0.62, 0.05, 28), L.shirt), 0, 2.72, 0);
+          put(mk(new C(0.41, 0.41, 0.09, 24), trim, { metal: 0.5 }), 0, 2.78, 0);
+          put(mk(new S(0.07, 10, 8), trim, { emissive: trim }), 0, 3.7, 0);
+          const beard = put(mk(new THREE.ConeGeometry(0.22, 0.7, 14), 0xe5e7eb, { rough: 0.95 }), 0, 2.0, -0.28);
+          beard.rotation.x = Math.PI;
+          break;
+        }
+        case 'knight': {
+          const hm = put(mk(new S(0.46, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.66), 0xb6c0cc, { metal: 0.8, rough: 0.3 }), 0, 2.42, 0);
+          hm.scale.set(0.95, 1.1, 1.02);
+          put(mk(new B(0.4, 0.07, 0.04), 0x0b0f17), 0, 2.45, -0.43);
+          put(mk(new B(0.08, 0.35, 0.5), trim), 0, 3.0, 0.05);
+          for (const sx of [-1, 1]) put(mk(new S(0.22, 14, 10), 0x94a3b8, { metal: 0.7, rough: 0.35 }), sx * 0.6, 1.9, 0);
+          break;
+        }
+        case 'viking': {
+          const hm = put(mk(new S(0.45, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), 0x9ca3af, { metal: 0.75, rough: 0.35 }), 0, 2.6, 0);
+          hm.scale.set(0.97, 1, 1.03);
+          for (const sx of [-1, 1]) {
+            const horn = put(mk(new THREE.ConeGeometry(0.07, 0.4, 10), 0xf1f5f9), sx * 0.47, 2.85, 0);
+            horn.rotation.z = -sx * 0.9;
+          }
+          const beard = put(mk(new S(0.3, 14, 10), L.hair, { rough: 0.95 }), 0, 2.15, -0.2);
+          beard.scale.set(1, 1.2, 0.7);
+          break;
+        }
+        case 'cowboy': {
+          put(mk(new C(0.62, 0.62, 0.04, 28), 0x7c4a1e), 0, 2.7, 0);
+          put(mk(new C(0.3, 0.38, 0.32, 24), 0x7c4a1e), 0, 2.88, 0);
+          put(mk(new C(0.305, 0.385, 0.07, 24), 0x3b2314), 0, 2.78, 0);
+          put(mk(new C(0.19, 0.22, 0.14, 14), 0x3b82f6), 0, 2.08, 0);
+          put(mk(new B(0.16, 0.12, 0.03), 0xfbbf24, { metal: 0.8, rough: 0.25 }), 0, 0.9, -0.29);
+          break;
+        }
+        case 'explorer': {
+          const hm = put(mk(new S(0.46, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), 0xd6c08a), 0, 2.6, 0);
+          hm.scale.set(0.97, 1, 1.03);
+          put(mk(new C(0.6, 0.6, 0.04, 28), 0xd6c08a), 0, 2.62, 0);
+          put(mk(new B(0.7, 0.8, 0.32), 0x6b4f2a), 0, 1.5, 0.42);
+          const roll = put(mk(new C(0.12, 0.12, 0.7, 12), trim), 0, 2.02, 0.45);
+          roll.rotation.z = Math.PI / 2;
+          break;
+        }
+        case 'alien': {
+          for (const sx of [-1, 1]) {
+            const ant = put(mk(new C(0.02, 0.02, 0.4, 8), 0x22c55e), sx * 0.15, 3.0, 0);
+            ant.rotation.z = -sx * 0.25;
+            put(mk(new S(0.07, 12, 10), 0xa855f7, { emissive: 0x7c3aed }), sx * 0.24, 3.22, 0);
+          }
+          break;
+        }
+      }
+
+      charRig = { pivot, armLPivot, armRPivot, legLPivot, legRPivot };
+      charGroup.position.set(player.x, player.y, 0);
+      scene.add(charGroup);
+    }
+
+    function buildCharacterOld(charId) {
       const def = CHARACTERS.find(c => c.id === charId) || CHARACTERS[0];
       if (!scene || typeof THREE === 'undefined') return;
 
@@ -789,7 +1046,8 @@
     function ensureLightsAndSky() {
       if (!scene || typeof THREE === 'undefined') return;
       if (!ambientLight) {
-        ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+        ambientLight = new THREE.AmbientLight(0xffffff, 0.62);
+        scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x30303c, 0.4));
         scene.add(ambientLight);
       }
       if (!sunLight) {
@@ -799,6 +1057,9 @@
           sunLight.castShadow = true;
           sunLight.shadow.mapSize.width = 1024;
           sunLight.shadow.mapSize.height = 1024;
+          const sc = sunLight.shadow.camera;
+          sc.left = -30; sc.right = 30; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 120;
+          sunLight.shadow.bias = -0.0005;
         }
         scene.add(sunLight);
       }
@@ -926,6 +1187,40 @@
         wheels.push(wL, wR);
       }
 
+      const glass = { rough: 0.15, metal: 0.6 };
+      for (const wz of [-3.2, -1.1, 1.0, 3.1]) {
+        for (const sx of [-1, 1]) {
+          const win = mk(new THREE.BoxGeometry(0.04, 0.8, 1.3), 0x7dd3fc, glass);
+          win.position.set(sx * (w / 2 + 0.01), 2.4, wz);
+          g.add(win);
+        }
+      }
+      for (const sx of [-1, 1]) {
+        const door = mk(new THREE.BoxGeometry(0.03, 2.4, 0.05), 0x7f1d1d);
+        door.position.set(sx * (w / 2 + 0.02), 1.7, 0);
+        g.add(door);
+      }
+      const shield = mk(new THREE.BoxGeometry(w - 0.4, 0.9, 0.05), 0x1e3a5f, glass);
+      shield.position.set(0, 2.55, d / 2 + 0.02);
+      g.add(shield);
+      for (const sx of [-1, 1]) {
+        const hl = mk(new THREE.SphereGeometry(0.17, 12, 10), 0xfef9c3, { emissive: 0xfde047 });
+        hl.position.set(sx * 0.65, 0.95, d / 2 + 0.06);
+        g.add(hl);
+      }
+      const bumper = mk(new THREE.BoxGeometry(w + 0.1, 0.35, 0.3), 0x1e293b, { rough: 0.5, metal: 0.4 });
+      bumper.position.set(0, 0.5, d / 2 + 0.1);
+      g.add(bumper);
+      const ac = mk(new THREE.BoxGeometry(1.0, 0.25, 1.6), 0x94a3b8, { metal: 0.5 });
+      ac.position.set(0, h + 0.55, -3.0);
+      g.add(ac);
+      const pBase = mk(new THREE.BoxGeometry(0.5, 0.1, 0.5), 0x334155, { metal: 0.6 });
+      pBase.position.set(0, h + 0.5, -1.2);
+      g.add(pBase);
+      const pArm = mk(new THREE.BoxGeometry(0.06, 0.9, 0.06), 0x334155, { metal: 0.6 });
+      pArm.position.set(0, h + 0.95, -1.2);
+      pArm.rotation.x = 0.4;
+      g.add(pArm);
       g.add(hull, cab, stripe, roof, lamp);
       scene.add(g);
 
@@ -942,7 +1237,130 @@
       });
     }
 
+    function buildMagnetMesh() {
+      const outer = new THREE.Group();
+      const inner = new THREE.Group();
+      inner.rotation.z = Math.PI;
+      outer.add(inner);
+      const red = { color: 0xdc2626, rough: 0.35, metal: 0.45, emissive: 0x3b0505 };
+      const arc = mk(new THREE.TorusGeometry(0.42, 0.17, 16, 28, Math.PI), red.color, red);
+      inner.add(arc);
+      for (const sx of [-1, 1]) {
+        const leg = mk(new THREE.CylinderGeometry(0.17, 0.17, 0.5, 16), red.color, red);
+        leg.position.set(sx * 0.42, -0.25, 0);
+        inner.add(leg);
+        const tip = mk(new THREE.CylinderGeometry(0.175, 0.175, 0.24, 16), 0xe5e7eb, { rough: 0.2, metal: 0.9 });
+        tip.position.set(sx * 0.42, -0.62, 0);
+        inner.add(tip);
+        const band = mk(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 16), 0x1e3a8a, { rough: 0.4 });
+        band.position.set(sx * 0.42, -0.47, 0);
+        inner.add(band);
+      }
+      outer.scale.set(1.25, 1.25, 1.25);
+      return outer;
+    }
+
+    // Obstáculos detalhados (mesmas dimensões de colisão de antes)
     function addObstacle(lane, zPos, type) {
+      const g = new THREE.Group();
+      g.position.set(LANE_XS[lane], 0, zPos);
+      const B = THREE.BoxGeometry;
+      const C = THREE.CylinderGeometry;
+      const add = (m, x, y, z) => { m.position.set(x, y, z); g.add(m); return m; };
+
+      let w = 2.05, h = 1.25, d = 1.4, minY = 0;
+
+      if (type === 'high_barrier') {
+        w = 2.25; h = 1.75; d = 2.4; minY = 1.35;
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            add(mk(new C(0.11, 0.13, 3.15, 10), 0x64748b, { metal: 0.7, rough: 0.4 }), sx * 1.02, 1.57, sz * 0.95);
+          }
+        }
+        const segs = 8;
+        const sw = (w - 0.1) / segs;
+        for (let i = 0; i < segs; i++) {
+          add(mk(new B(sw, 1.5, 0.18), i % 2 ? 0xf8fafc : 0xdc2626, { rough: 0.5 }), -w / 2 + 0.05 + sw * (i + 0.5), 2.15, 0);
+        }
+        add(mk(new B(w + 0.1, 0.12, 0.26), 0x334155, { metal: 0.6 }), 0, 2.95, 0);
+        add(mk(new B(w + 0.1, 0.12, 0.26), 0x334155, { metal: 0.6 }), 0, 1.38, 0);
+        for (const sx of [-1, 1]) {
+          add(mk(new THREE.SphereGeometry(0.15, 12, 10), 0xfbbf24, { emissive: 0xf59e0b }), sx * 0.8, 3.12, 0);
+        }
+      } else if (type === 'crate') {
+        w = 1.9; h = 1.6; d = 1.9;
+        const dk = 0x5b3a1a;
+        const e = 0.12;
+        add(mk(new B(w, h, d), 0xa8723a, { rough: 0.9 }), 0, h / 2, 0);
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) add(mk(new B(e, h + 0.02, e), dk, { rough: 0.9 }), sx * w / 2, h / 2, sz * d / 2);
+        }
+        for (const sy of [0.05, h - 0.05]) {
+          for (const sz of [-1, 1]) add(mk(new B(w + 0.02, e, e), dk, { rough: 0.9 }), 0, sy, sz * d / 2);
+          for (const sx of [-1, 1]) add(mk(new B(e, e, d + 0.02), dk, { rough: 0.9 }), sx * w / 2, sy, 0);
+        }
+        for (const sz of [-1, 1]) {
+          const br = add(mk(new B(Math.hypot(w, h) * 0.88, 0.1, 0.05), dk, { rough: 0.9 }), 0, h / 2, sz * (d / 2 + 0.02));
+          br.rotation.z = Math.atan2(h, w);
+          for (const y of [0.4, 0.8, 1.2]) {
+            add(mk(new B(w - 0.1, 0.03, 0.03), 0x6b4423, { rough: 0.95 }), 0, y, sz * (d / 2 + 0.01));
+          }
+        }
+      } else if (type === 'rock') {
+        w = 2.05; h = 1.45; d = 1.85;
+        const rockMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, metalness: 0, flatShading: true });
+        const parts = [
+          { r: 0.85, c: 0x6b7280, p: [0, 0.72, 0], s: [1.15, 0.85, 1.0] },
+          { r: 0.5, c: 0x4b5563, p: [-0.6, 0.34, 0.45], s: [1, 0.75, 1] },
+          { r: 0.42, c: 0x9ca3af, p: [0.62, 0.3, -0.4], s: [1, 0.7, 1] },
+          { r: 0.3, c: 0x374151, p: [0.5, 0.2, 0.6], s: [1, 0.7, 1] }
+        ];
+        for (const pt of parts) {
+          const m = new THREE.Mesh(new THREE.IcosahedronGeometry(pt.r, 0), rockMat(pt.c));
+          m.scale.set(pt.s[0], pt.s[1], pt.s[2]);
+          m.position.set(pt.p[0], pt.p[1], pt.p[2]);
+          m.rotation.y = pt.p[0] * 2;
+          if (saveData.settings.quality === 'high') { m.castShadow = true; m.receiveShadow = true; }
+          g.add(m);
+        }
+      } else if (type === 'ramp') {
+        w = 2.05; h = 1.35; d = 2.6;
+        const shape = new THREE.Shape();
+        shape.moveTo(0, 0);
+        shape.lineTo(d, 0);
+        shape.lineTo(0, h);
+        shape.closePath();
+        const wedge = mk(new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false }), 0x475569, { rough: 0.5, metal: 0.5 });
+        wedge.rotation.y = -Math.PI / 2;
+        wedge.position.set(w / 2, 0, -d / 2);
+        g.add(wedge);
+        const ang = Math.atan2(h, d);
+        const strips = 6;
+        for (let i = 0; i < strips; i++) {
+          const t = (i + 0.5) / strips;
+          const s = add(mk(new B(w + 0.02, 0.04, 0.26), i % 2 ? 0x111827 : 0xfacc15, { rough: 0.6 }), 0, t * h + 0.03, d / 2 - t * d);
+          s.rotation.x = ang;
+        }
+      } else {
+        add(mk(new B(w, h, d), 0x9ca3af, { rough: 0.9 }), 0, h / 2, 0);
+        add(mk(new B(w + 0.02, 0.28, d + 0.02), 0xf97316, { rough: 0.6 }), 0, h * 0.62, 0);
+      }
+
+      scene.add(g);
+      obstacles.push({
+        group: g,
+        wheels: [],
+        lane,
+        z: zPos,
+        trainSpeed: 0,
+        halfW: w * 0.44,
+        halfD: d * 0.44,
+        minY,
+        maxY: minY + h
+      });
+    }
+
+    function addObstacleOld(lane, zPos, type) {
       const g = new THREE.Group();
       g.position.set(LANE_XS[lane], 0, zPos);
 
@@ -1012,7 +1430,227 @@
       });
     }
 
+    let coinAssets = null;
+    function getCoinAssets() {
+      if (coinAssets) return coinAssets;
+      const cv = document.createElement('canvas');
+      cv.width = 128; cv.height = 128;
+      const x = cv.getContext('2d');
+      const gr = x.createRadialGradient(64, 64, 6, 64, 64, 64);
+      gr.addColorStop(0, '#fff3a8');
+      gr.addColorStop(0.6, '#fbbf24');
+      gr.addColorStop(1, '#b45309');
+      x.fillStyle = gr;
+      x.fillRect(0, 0, 128, 128);
+      x.strokeStyle = '#92400e';
+      x.lineWidth = 5;
+      x.beginPath(); x.arc(64, 64, 52, 0, Math.PI * 2); x.stroke();
+      x.strokeStyle = 'rgba(255,255,255,0.55)';
+      x.lineWidth = 2;
+      x.beginPath(); x.arc(64, 64, 47, 0, Math.PI * 2); x.stroke();
+      const star = (cx, cy, R, r, n) => {
+        x.beginPath();
+        for (let i = 0; i < n * 2; i++) {
+          const a = -Math.PI / 2 + i * Math.PI / n;
+          const rad = i % 2 ? r : R;
+          x.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+        }
+        x.closePath();
+      };
+      x.fillStyle = '#b45309'; star(66, 67, 30, 13, 5); x.fill();
+      x.fillStyle = '#fde68a'; star(64, 64, 30, 13, 5); x.fill();
+      const tex = new THREE.CanvasTexture(cv);
+      const geo = new THREE.CylinderGeometry(0.5, 0.5, 0.14, 36);
+      geo.rotateX(Math.PI / 2);
+      coinAssets = {
+        geo: geo,
+        rimGeo: new THREE.TorusGeometry(0.5, 0.07, 10, 36),
+        gold: new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.7, emissive: 0x92400e, emissiveIntensity: 0.35 }),
+        face: new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.3, metalness: 0.5, emissive: 0x7c4a03, emissiveIntensity: 0.35 })
+      };
+      return coinAssets;
+    }
+
     function addRoundCoin(lane, xPos, yPos, zPos) {
+      const A = getCoinAssets();
+      const grp = new THREE.Group();
+      grp.add(new THREE.Mesh(A.geo, [A.gold, A.face, A.face]));
+      grp.add(new THREE.Mesh(A.rimGeo, A.gold));
+      grp.position.set(xPos, yPos, zPos);
+      scene.add(grp);
+      coins.push({ mesh: grp, lane, x: xPos, y: yPos, z: zPos });
+    }
+
+    // ---- Ícones dos power-ups (cada um no formato do que faz) ----
+    let x2Tex = null;
+    function getX2Texture() {
+      if (x2Tex) return x2Tex;
+      const cv = document.createElement('canvas');
+      cv.width = 128; cv.height = 128;
+      const x = cv.getContext('2d');
+      const gr = x.createRadialGradient(64, 64, 6, 64, 64, 64);
+      gr.addColorStop(0, '#fff3a8');
+      gr.addColorStop(0.65, '#fbbf24');
+      gr.addColorStop(1, '#b45309');
+      x.fillStyle = gr;
+      x.fillRect(0, 0, 128, 128);
+      x.strokeStyle = '#92400e';
+      x.lineWidth = 6;
+      x.beginPath(); x.arc(64, 64, 54, 0, Math.PI * 2); x.stroke();
+      x.fillStyle = '#7c2d12';
+      x.font = '900 62px Arial Black, Impact, sans-serif';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText('2X', 64, 68);
+      x2Tex = new THREE.CanvasTexture(cv);
+      return x2Tex;
+    }
+
+    function buildGloveMesh() {
+      const g = new THREE.Group();
+      const red = { rough: 0.45, metal: 0.1 };
+      const main = mk(new THREE.SphereGeometry(0.5, 22, 16), 0xdc2626, red);
+      main.scale.set(1, 1.05, 0.9);
+      main.position.set(0, 0.1, 0);
+      g.add(main);
+      const thumb = mk(new THREE.SphereGeometry(0.2, 14, 12), 0xdc2626, red);
+      thumb.scale.set(0.9, 1.4, 1);
+      thumb.position.set(0.44, -0.02, -0.12);
+      thumb.rotation.z = -0.5;
+      g.add(thumb);
+      const shine = mk(new THREE.SphereGeometry(0.1, 10, 8), 0xfecaca, { rough: 0.2, emissive: 0x552222 });
+      shine.position.set(-0.2, 0.42, -0.32);
+      g.add(shine);
+      const cuff = mk(new THREE.CylinderGeometry(0.3, 0.33, 0.42, 18), 0xf8fafc, { rough: 0.7 });
+      cuff.position.set(0, -0.55, 0);
+      g.add(cuff);
+      const band = mk(new THREE.CylinderGeometry(0.335, 0.335, 0.1, 18), 0x1d4ed8, { rough: 0.5 });
+      band.position.set(0, -0.4, 0);
+      g.add(band);
+      g.rotation.z = 0.12;
+      return g;
+    }
+
+    function buildSpringMesh() {
+      const g = new THREE.Group();
+      const base = mk(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 20), 0x64748b, { metal: 0.7, rough: 0.35 });
+      base.position.set(0, -0.55, 0);
+      g.add(base);
+      const top = mk(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 20), 0x64748b, { metal: 0.7, rough: 0.35 });
+      top.position.set(0, 0.5, 0);
+      g.add(top);
+      for (let i = 0; i < 6; i++) {
+        const ring = mk(new THREE.TorusGeometry(0.28, 0.055, 8, 20), 0x22c55e, { metal: 0.5, rough: 0.3, emissive: 0x064e1c });
+        ring.rotation.x = Math.PI / 2 + (i % 2 ? 0.16 : -0.16);
+        ring.position.set(0, -0.4 + i * 0.17, 0);
+        g.add(ring);
+      }
+      const arrow = mk(new THREE.ConeGeometry(0.2, 0.36, 4), 0xfacc15, { emissive: 0x854d0e });
+      arrow.position.set(0, 0.85, 0);
+      g.add(arrow);
+      return g;
+    }
+
+    function buildX2CoinMesh() {
+      const g = new THREE.Group();
+      const geo = new THREE.CylinderGeometry(0.55, 0.55, 0.16, 36);
+      geo.rotateX(Math.PI / 2);
+      const gold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.7, emissive: 0x92400e, emissiveIntensity: 0.35 });
+      const face = new THREE.MeshStandardMaterial({ color: 0xffffff, map: getX2Texture(), roughness: 0.3, metalness: 0.4, emissive: 0x7c4a03, emissiveIntensity: 0.3 });
+      g.add(new THREE.Mesh(geo, [gold, face, face]));
+      g.add(new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.075, 10, 36), gold));
+      return g;
+    }
+
+    function buildJetpackMesh() {
+      const g = new THREE.Group();
+      const plate = mk(new THREE.BoxGeometry(0.95, 0.7, 0.2), 0x475569, { metal: 0.5, rough: 0.4 });
+      plate.position.set(0, 0.05, 0.22);
+      g.add(plate);
+      for (const sx of [-1, 1]) {
+        const tank = mk(new THREE.CylinderGeometry(0.2, 0.2, 0.85, 18), 0xf97316, { metal: 0.4, rough: 0.35 });
+        tank.position.set(sx * 0.27, 0.05, 0);
+        g.add(tank);
+        const cap = mk(new THREE.SphereGeometry(0.2, 16, 12), 0xf97316, { metal: 0.4, rough: 0.35 });
+        cap.position.set(sx * 0.27, 0.47, 0);
+        g.add(cap);
+        const stripe = mk(new THREE.CylinderGeometry(0.205, 0.205, 0.08, 18), 0xf8fafc);
+        stripe.position.set(sx * 0.27, 0.2, 0);
+        g.add(stripe);
+        const nozzle = mk(new THREE.CylinderGeometry(0.15, 0.2, 0.2, 14), 0x1f2937, { metal: 0.7, rough: 0.3 });
+        nozzle.position.set(sx * 0.27, -0.5, 0);
+        g.add(nozzle);
+        const flame = mk(new THREE.ConeGeometry(0.13, 0.45, 12), 0xfb923c, { emissive: 0xf97316, transparent: true, opacity: 0.85 });
+        flame.rotation.x = Math.PI;
+        flame.position.set(sx * 0.27, -0.85, 0);
+        g.add(flame);
+      }
+      return g;
+    }
+
+    function buildRunnerMesh() {
+      const g = new THREE.Group();
+      const body = 0xa855f7;
+      const limb = (x1, y1, x2, y2, r, color) => {
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        const m = mk(new THREE.CylinderGeometry(r, r, len, 10), color, { rough: 0.5 });
+        m.position.set((x1 + x2) / 2, (y1 + y2) / 2, 0);
+        m.rotation.z = -Math.atan2(x2 - x1, y2 - y1);
+        g.add(m);
+      };
+      limb(0.12, 0.5, 0.0, 0.05, 0.13, body);
+      limb(0.12, 0.5, 0.38, 0.4, 0.06, body);
+      limb(0.38, 0.4, 0.52, 0.64, 0.05, 0xf1c27d);
+      limb(0.12, 0.5, -0.1, 0.38, 0.06, body);
+      limb(-0.1, 0.38, -0.3, 0.52, 0.05, 0xf1c27d);
+      limb(0.0, 0.05, 0.3, 0.0, 0.08, 0x4c1d95);
+      limb(0.3, 0.0, 0.26, -0.4, 0.07, 0x4c1d95);
+      limb(0.0, 0.05, -0.26, -0.12, 0.08, 0x4c1d95);
+      limb(-0.26, -0.12, -0.52, -0.24, 0.07, 0x4c1d95);
+      const head = mk(new THREE.SphereGeometry(0.16, 14, 12), 0xf1c27d, { rough: 0.7 });
+      head.position.set(0.2, 0.74, 0);
+      g.add(head);
+      const band = mk(new THREE.TorusGeometry(0.15, 0.03, 6, 16), 0xfacc15, { emissive: 0x854d0e });
+      band.rotation.x = Math.PI / 2;
+      band.position.set(0.2, 0.78, 0);
+      g.add(band);
+      for (const f of [[0.28, -0.42], [-0.56, -0.26]]) {
+        const shoe = mk(new THREE.BoxGeometry(0.24, 0.1, 0.14), 0xffffff);
+        shoe.position.set(f[0], f[1], 0);
+        g.add(shoe);
+      }
+      const ys = [0.6, 0.3, 0.0];
+      for (let i = 0; i < ys.length; i++) {
+        const s = mk(new THREE.BoxGeometry(0.5 - i * 0.08, 0.04, 0.04), 0xe9d5ff, { emissive: 0xc084fc, transparent: true, opacity: 0.8 });
+        s.position.set(-0.85 - i * 0.05, ys[i], 0);
+        g.add(s);
+      }
+      g.position.x = 0.1;
+      const wrap = new THREE.Group();
+      wrap.add(g);
+      return wrap;
+    }
+
+    function buildPickupMesh(def) {
+      let item;
+      if (def.id === 'magnet') item = buildMagnetMesh();
+      else if (def.id === 'shield') item = buildGloveMesh();
+      else if (def.id === 'superjump') item = buildSpringMesh();
+      else if (def.id === 'multiplier') item = buildX2CoinMesh();
+      else if (def.id === 'jetpack') item = buildJetpackMesh();
+      else if (def.id === 'speedboost') item = buildRunnerMesh();
+      else item = makeVoxel(1.15, 1.15, 1.15, def.color, def.color);
+      const root = new THREE.Group();
+      const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.9, 18, 14),
+        new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.16, depthWrite: false })
+      );
+      root.add(halo);
+      root.add(item);
+      return root;
+    }
+
+    function addRoundCoinOld(lane, xPos, yPos, zPos) {
       const grp = new THREE.Group();
       const ringGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.18, 22);
       ringGeo.rotateX(Math.PI / 2);
@@ -1075,7 +1713,7 @@
 
     function addPickup(lane, zPos) {
       const def = POWERUPS[Math.floor(Math.random() * POWERUPS.length)];
-      const mesh = makeVoxel(1.15, 1.15, 1.15, def.color, def.color);
+      const mesh = buildPickupMesh(def);
       mesh.position.set(LANE_XS[lane], 1.35, zPos);
       scene.add(mesh);
       pickups.push({ id: def.id, name: def.name, mesh, lane, z: zPos });
@@ -1340,7 +1978,7 @@
         const idx = saveData.globalTop.findIndex(item => item && item.id === 'player');
         const entry = {
           id: 'player',
-          name: 'Você (Jogador)',
+          name: (currentUser && currentUser.name) || 'Jogador',
           timerSec: finalTimer,
           meters: finalMeters,
           coins: finalCoins,
@@ -1360,6 +1998,7 @@
           saveData.globalTop.push(entry);
         }
         saveData.globalTop.sort((a, b) => (Number(b.timerSec || 0) - Number(a.timerSec || 0)) || (Number(b.meters || 0) - Number(a.meters || 0)));
+        submitToTop(entry);
 
         evaluateAchievements();
         writeSave();
@@ -1554,7 +2193,7 @@
         p.z += stepZ;
         p.mesh.position.z = p.z;
         p.mesh.rotation.y += dt * 2.5;
-        p.mesh.rotation.x += dt * 1.5;
+        p.mesh.position.y = 1.35 + Math.sin(performance.now() / 300 + p.z) * 0.12;
 
         if (Math.abs(LANE_XS[p.lane] - player.x) < 1.2 && Math.abs(p.z) < 1.2 && player.y < 3.5) {
           applyPowerup(p.id);
@@ -1829,394 +2468,4 @@
         for (const b of BIOMES) {
           const unlocked = saveData.unlockedBiomes.includes(b.id);
           const selected = saveData.selectedBiome === b.id;
-          const card = document.createElement('div');
-          card.className = `voxel-panel p-3.5 flex flex-col justify-between gap-2.5 ${selected ? 'border-emerald-400' : ''}`;
-          card.innerHTML = `
-            <div>
-              <div class="flex items-center justify-between">
-                <span class="font-bold text-white">${b.name}</span>
-                <span class="text-[11px] text-slate-300">${b.unlockMeters}m</span>
-              </div>
-              <p class="text-xs text-slate-300 mt-1">${b.desc}</p>
-            </div>
-            <button type="button" class="voxel-btn ${selected ? 'bg-emerald-600 text-white' : unlocked ? 'bg-cyan-400 text-slate-950' : 'bg-amber-400 text-slate-950'} font-black text-xs py-2 w-full">
-              ${selected ? 'BIOMA ATIVO' : unlocked ? 'ATIVAR BIOMA' : `DESBLOQUEAR (${b.price} 🪙)`}
-            </button>
-          `;
-          card.querySelector('button').addEventListener('click', () => {
-            if (unlocked) {
-              saveData.selectedBiome = b.id;
-              applyBiome(b.id);
-              initWorld();
-              writeSave();
-              refreshMenu();
-              openShopModal();
-            } else if (saveData.coins >= b.price) {
-              saveData.coins -= b.price;
-              saveData.unlockedBiomes.push(b.id);
-              saveData.selectedBiome = b.id;
-              applyBiome(b.id);
-              initWorld();
-              evaluateAchievements();
-              writeSave();
-              refreshMenu();
-              openShopModal();
-            } else {
-              toast('Moedas insuficientes');
-            }
-          });
-          bGrid.appendChild(card);
-        }
-        body.appendChild(bGrid);
-      });
-    }
-
-    function openTopModal() {
-      openModal('TOP GLOBAL', (body) => {
-        const list = Array.isArray(saveData.globalTop) ? saveData.globalTop : [];
-        if (list.length === 0) {
-          body.innerHTML = `
-            <div class="voxel-panel p-6 text-center space-y-3 border-cyan-400/30">
-              <div class="font-voxel text-3xl text-cyan-300">TOP GLOBAL VAZIO</div>
-              <p class="text-sm text-slate-300">Nenhuma partida registrada ainda. Conclua uma corrida para entrar no Top Global.</p>
-              <div class="grid grid-cols-3 gap-2.5 max-w-sm mx-auto pt-1">
-                <div class="voxel-chip p-3">
-                  <div class="text-[10px] uppercase text-slate-400 font-bold">Recorde</div>
-                  <div class="font-voxel text-2xl text-amber-300">0.0s</div>
-                </div>
-                <div class="voxel-chip p-3">
-                  <div class="text-[10px] uppercase text-slate-400 font-bold">Distância</div>
-                  <div class="font-voxel text-2xl text-white">0m</div>
-                </div>
-                <div class="voxel-chip p-3">
-                  <div class="text-[10px] uppercase text-slate-400 font-bold">Moedas</div>
-                  <div class="font-voxel text-2xl text-emerald-300">0</div>
-                </div>
-              </div>
-            </div>
-          `;
-          return;
-        }
-
-        const sorted = [...list].sort((a, b) => (Number(b.timerSec || 0) - Number(a.timerSec || 0)) || (Number(b.meters || 0) - Number(a.meters || 0)));
-        body.innerHTML = `
-          <div class="space-y-2.5">
-            ${sorted.map((entry, idx) => `
-              <div class="voxel-panel p-3.5 flex items-center justify-between gap-3 ${idx === 0 ? 'border-amber-400/70' : ''}">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-9 h-9 rounded-lg flex items-center justify-center font-voxel text-xl ${idx === 0 ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-cyan-300'}">${idx + 1}</div>
-                  <div class="min-w-0">
-                    <div class="font-bold text-white truncate">${entry.name || 'Jogador'}</div>
-                    <div class="text-xs text-slate-400">${entry.rank || 'Recruta de Blocos'}</div>
-                  </div>
-                </div>
-                <div class="text-right shrink-0">
-                  <div class="font-voxel text-2xl text-amber-300 leading-none">${Number(entry.timerSec || 0).toFixed(1)}s</div>
-                  <div class="text-xs font-bold text-emerald-300 mt-0.5">${Number(entry.meters || 0)}m • ${Number(entry.coins || 0)} 🪙</div>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        `;
-      });
-    }
-
-    function openAchievementsModal() {
-      openModal('CONQUISTAS', (body) => {
-        body.innerHTML = ACHIEVEMENTS.map(a => {
-          const done = !!saveData.achievements[a.id];
-          return `
-            <div class="voxel-panel p-3.5 flex items-center justify-between gap-3 ${done ? 'border-emerald-400/60' : ''}">
-              <div>
-                <div class="font-bold text-white">${a.name}</div>
-                <div class="text-xs text-slate-300">${a.desc}</div>
-              </div>
-              <span class="text-xs font-black px-2.5 py-1 rounded ${done ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-amber-300'}">
-                ${done ? 'CONCLUÍDA' : `+${a.reward} 🪙`}
-              </span>
-            </div>
-          `;
-        }).join('');
-      });
-    }
-
-    function openEventsModal() {
-      openModal('EVENTOS & MISSÕES DIÁRIAS', (body) => {
-        const m = saveData.missions;
-        const items = [
-          { label: 'Coletar 60 moedas hoje', cur: m.coins, goal: 60, reward: 120 },
-          { label: 'Percorrer 400m hoje', cur: m.meters, goal: 400, reward: 150 },
-          { label: 'Ativar 5 power-ups hoje', cur: m.powerups, goal: 5, reward: 130 }
-        ];
-        items.forEach((it, idx) => {
-          const done = !!m.claimed[idx];
-          const ready = it.cur >= it.goal && !done;
-          const card = document.createElement('div');
-          card.className = 'voxel-panel p-3.5 flex items-center justify-between gap-3';
-          card.innerHTML = `
-            <div>
-              <div class="font-bold text-white">${it.label}</div>
-              <div class="text-xs text-slate-300">Progresso: ${Math.min(it.goal, Math.floor(it.cur))} / ${it.goal}</div>
-            </div>
-            <button type="button" class="voxel-btn ${done ? 'bg-slate-700 text-slate-300' : ready ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-amber-300'} font-black text-xs px-3 py-2" ${done || !ready ? 'disabled' : ''}>
-              ${done ? 'RESGATADO' : `RESGATAR (+${it.reward} 🪙)`}
-            </button>
-          `;
-          card.querySelector('button').addEventListener('click', () => {
-            if (!ready) return;
-            saveData.missions.claimed[idx] = true;
-            saveData.coins += it.reward;
-            writeSave();
-            refreshMenu();
-            openEventsModal();
-            toast(`+${it.reward} moedas resgatadas`);
-          });
-          body.appendChild(card);
-        });
-      });
-    }
-
-    function openSettingsModal() {
-      openModal('CONFIGURAÇÕES', (body) => {
-        body.innerHTML = `
-          <div class="space-y-3.5">
-            <div class="voxel-panel p-4 flex items-center justify-between gap-3">
-              <div>
-                <div class="font-bold text-white">Botões Virtuais na Tela</div>
-                <div class="text-xs text-slate-300">Exibe botões na tela para controles por toque.</div>
-              </div>
-              <button id="opt-pad" type="button" class="voxel-btn ${saveData.settings.virtualPad ? 'bg-emerald-500 text-slate-950' : 'bg-slate-700 text-white'} font-black text-xs px-4 py-2">
-                ${saveData.settings.virtualPad ? 'ATIVADO' : 'DESATIVADO'}
-              </button>
-            </div>
-
-            <div class="voxel-panel p-4 flex items-center justify-between gap-3">
-              <div>
-                <div class="font-bold text-white">Qualidade Gráfica</div>
-                <div class="text-xs text-slate-300">Ajusta resolução para aparelhos mais simples.</div>
-              </div>
-              <button id="opt-qual" type="button" class="voxel-btn bg-amber-400 text-slate-950 font-black text-xs px-4 py-2 uppercase">
-                ${saveData.settings.quality}
-              </button>
-            </div>
-          </div>
-        `;
-
-        body.querySelector('#opt-pad').addEventListener('click', () => {
-          saveData.settings.virtualPad = !saveData.settings.virtualPad;
-          writeSave();
-          openSettingsModal();
-        });
-
-        body.querySelector('#opt-qual').addEventListener('click', () => {
-          const order = ['low', 'medium', 'high'];
-          saveData.settings.quality = order[(order.indexOf(saveData.settings.quality) + 1) % order.length];
-          applyQuality();
-          writeSave();
-          openSettingsModal();
-        });
-      });
-    }
-
-    function applyQuality() {
-      if (!renderer || typeof renderer.setPixelRatio !== 'function') return;
-      const dpr = window.devicePixelRatio || 1;
-      if (saveData.settings.quality === 'low') renderer.setPixelRatio(Math.min(dpr, 1));
-      else if (saveData.settings.quality === 'medium') renderer.setPixelRatio(Math.min(dpr, 1.5));
-      else renderer.setPixelRatio(Math.min(dpr, 2));
-    }
-
-    function refreshMenu() {
-      const rank = rankFromXp(saveData.xp);
-      const lvl = levelFromXp(saveData.xp);
-      const ch = CHARACTERS.find(c => c.id === saveData.selectedChar) || CHARACTERS[0];
-      const bm = BIOMES.find(b => b.id === saveData.selectedBiome) || BIOMES[0];
-
-      document.getElementById('menu-best').textContent = `${saveData.bestTimerSec.toFixed(1)}s`;
-      document.getElementById('menu-coins').textContent = `${saveData.coins}`;
-      document.getElementById('menu-rank').textContent = rank.name;
-      document.getElementById('menu-level').textContent = `Nv. ${lvl}`;
-      document.getElementById('menu-char').textContent = ch.name;
-      document.getElementById('menu-biome').textContent = bm.name;
-      document.getElementById('btn-sound').textContent = saveData.settings.sound ? '🔊 SOM: LIGADO' : '🔇 SOM: DESLIGADO';
-    }
-
-    document.getElementById('btn-play').addEventListener('click', () => startRun('normal'));
-    document.getElementById('btn-training').addEventListener('click', () => startRun('training'));
-    document.getElementById('btn-characters').addEventListener('click', openCharactersModal);
-    document.getElementById('btn-shop').addEventListener('click', openShopModal);
-    document.getElementById('btn-top').addEventListener('click', openTopModal);
-    document.getElementById('btn-achievements').addEventListener('click', openAchievementsModal);
-    document.getElementById('btn-events').addEventListener('click', openEventsModal);
-    document.getElementById('btn-settings').addEventListener('click', openSettingsModal);
-    document.getElementById('btn-sound').addEventListener('click', () => {
-      saveData.settings.sound = !saveData.settings.sound;
-      writeSave();
-      refreshMenu();
-    });
-
-    document.getElementById('hud-quick-restart').addEventListener('click', () => startRun(runKind));
-    document.getElementById('hud-pause-btn').addEventListener('click', pauseRun);
-    document.getElementById('btn-resume').addEventListener('click', resumeRun);
-    document.getElementById('btn-restart-pause').addEventListener('click', () => startRun(runKind));
-    document.getElementById('btn-menu-pause').addEventListener('click', () => {
-      modeView = 'menu';
-      initWorld();
-      setOverlay('menu');
-    });
-
-    document.getElementById('btn-retry').addEventListener('click', () => startRun(runKind));
-    document.getElementById('btn-go-menu').addEventListener('click', () => {
-      modeView = 'menu';
-      initWorld();
-      setOverlay('menu');
-    });
-
-    // =======================================================================
-    // 9. INICIALIZAÇÃO IMEDIATA COM FALLBACK 2D VOXEL CANVAS
-    // =======================================================================
-    let lastStamp = performance.now();
-    let initialized = false;
-
-    function fitRenderer() {
-      const host = document.getElementById('canvas-container');
-      if (!host || !renderer) return;
-      const w = Math.max(1, host.clientWidth || window.innerWidth);
-      const h = Math.max(1, host.clientHeight || window.innerHeight);
-      renderer.setSize(w, h);
-      if (camera && camera.isPerspectiveCamera) {
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-      }
-    }
-
-    window.addEventListener('resize', fitRenderer);
-
-    function create2DFallbackRenderer(host) {
-      const canvas = document.createElement('canvas');
-      host.innerHTML = '';
-      host.appendChild(canvas);
-      const fit = () => {
-        canvas.width = Math.max(1, host.clientWidth || window.innerWidth);
-        canvas.height = Math.max(1, host.clientHeight || window.innerHeight);
-      };
-      fit();
-      window.addEventListener('resize', fit);
-
-      return {
-        setSize(w, h) {
-          canvas.width = Math.max(1, w);
-          canvas.height = Math.max(1, h);
-        },
-        setPixelRatio() {},
-        render() {
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return;
-          const w = canvas.width;
-          const h = canvas.height;
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(0, 0, w, h);
-
-          const roadW = Math.min(w * 0.46, 360);
-          const cx = w / 2;
-          ctx.fillStyle = '#334155';
-          ctx.fillRect(cx - roadW / 2, h * 0.42, roadW, h * 0.58);
-
-          const ch = CHARACTERS.find(c => c.id === saveData.selectedChar) || CHARACTERS[0];
-          const px = cx + (player.lane - 1) * (roadW / 3) - 18;
-          const bodyH = player.sliding ? 20 : 38;
-          const py = h * 0.78 - Math.max(0, player.y) * 24 - bodyH;
-          const headSize = 14;
-          const headY = py - headSize - 2;
-
-          ctx.fillStyle = `#${ch.head.toString(16).padStart(6, '0')}`;
-          ctx.fillRect(px + 11, headY, headSize, headSize);
-
-          ctx.fillStyle = `#${ch.body.toString(16).padStart(6, '0')}`;
-          ctx.fillRect(px + 9, py, 18, bodyH * 0.55);
-
-          ctx.fillStyle = `#${ch.trim.toString(16).padStart(6, '0')}`;
-          ctx.fillRect(px + 2, py + 2, 6, bodyH * 0.48);
-          ctx.fillRect(px + 28, py + 2, 6, bodyH * 0.48);
-
-          ctx.fillStyle = `#${ch.limb.toString(16).padStart(6, '0')}`;
-          ctx.fillRect(px + 10, py + bodyH * 0.55, 7, bodyH * 0.45);
-          ctx.fillRect(px + 19, py + bodyH * 0.55, 7, bodyH * 0.45);
-        }
-      };
-    }
-
-    function renderLoop(now) {
-      try {
-        const dt = Math.min(0.05, Math.max(0.001, (now - lastStamp) / 1000));
-        lastStamp = now;
-
-        if (modeView === 'playing') {
-          stepSimulation(dt);
-        } else if (modeView === 'menu') {
-          stepMenuShowcase(dt);
-        }
-
-        if (renderer && scene && camera && typeof renderer.render === 'function' && camera.isPerspectiveCamera) {
-          renderer.render(scene, camera);
-        } else if (renderer && typeof renderer.render === 'function') {
-          renderer.render();
-        }
-      } catch (err) {
-        console.error('Erro no loop:', err);
-      }
-      requestAnimationFrame(renderLoop);
-    }
-
-    function bootApp() {
-      if (initialized) return;
-      const host = document.getElementById('canvas-container');
-      if (!host) return;
-
-      initialized = true;
-      refreshMenu();
-      setOverlay('menu');
-
-      try {
-        if (typeof THREE !== 'undefined') {
-          scene = new THREE.Scene();
-          const w = Math.max(1, host.clientWidth || window.innerWidth);
-          const h = Math.max(1, host.clientHeight || window.innerHeight);
-          camera = new THREE.PerspectiveCamera(62, w / h, 0.2, 260);
-          camera.position.set(0, 7.8, 12.8);
-          camera.lookAt(0, 1.5, -16);
-
-          try {
-            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
-            host.innerHTML = '';
-            host.appendChild(renderer.domElement);
-          } catch (e) {
-            renderer = create2DFallbackRenderer(host);
-          }
-
-          applyQuality();
-          fitRenderer();
-          buildCharacter(saveData.selectedChar);
-          initWorld();
-        } else {
-          renderer = create2DFallbackRenderer(host);
-        }
-      } catch (e) {
-        renderer = create2DFallbackRenderer(host);
-      }
-
-      if (!window.__voxelRushLoop) {
-        window.__voxelRushLoop = true;
-        lastStamp = performance.now();
-        requestAnimationFrame(renderLoop);
-      }
-    }
-
-    if (document.readyState === 'complete' || document.readyState === 'interactive') {
-      setTimeout(bootApp, 0);
-    } else {
-      window.addEventListener('DOMContentLoaded', bootApp);
-    }
-  </script>
-</body>
-</html>
+          const card = document.createEle
